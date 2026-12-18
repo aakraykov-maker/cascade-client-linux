@@ -1,18 +1,6 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-bin/
-dist/
-build/
-release-out/
-*.zip
-*.sig
-*.key
-*.tar.gz
-update-signing.key
-settings.json
-settings.json.bak
-settings.json.tmp
-settings.json.bad
-.taste-skill/
+# The published tree is only README, the installer, and this file.
+*
+!.gitignore
+!README.md
+!installer/
+!installer/CascadeLinuxSetup.sh
