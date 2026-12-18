@@ -18,4 +18,4 @@ Linux desktop client for the same cascade as `cascade-client`. Stage 1 only: one
 
 ## Where work stopped
 
-Stage 1 source is in this folder. Linux connect was not run from the Windows PC. Do not start the connection here.
+Stage 1 is on public GitHub `aakraykov-maker/cascade-client-linux`, source commit `6c16384`. Stable release `v0.1.0` is Latest: `CascadeLinux-payload.zip`, `CascadeLinux-payload.zip.sig`, `CascadeLinuxSetup.sh`. Linux connect was not run from this PC. Do not start the connection here.
