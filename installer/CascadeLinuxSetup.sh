@@ -29,7 +29,7 @@ install -d -m 0755 "$dest"
 if ! python3 -m venv "$dest/venv"; then
   if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip
+    DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv python3-pip libcap2-bin
     python3 -m venv "$dest/venv"
   else
     echo "Не удалось создать среду Python."
@@ -39,8 +39,20 @@ fi
 
 "$dest/venv/bin/pip" install --disable-pip-version-check -q "PyNaCl==1.6.2"
 
+desk="$(sudo -u "$user" env HOME="$home" xdg-user-dir DESKTOP 2>/dev/null || true)"
+if [[ -z "${desk:-}" || ! -d "$desk" ]]; then
+  if [[ -d "$home/Desktop" ]]; then
+    desk="$home/Desktop"
+  elif [[ -d "$home/Рабочий стол" ]]; then
+    desk="$home/Рабочий стол"
+  else
+    install -d -m 0755 -o "$user" -g "$(id -gn "$user")" "$home/Desktop"
+    desk="$home/Desktop"
+  fi
+fi
 export CASCADE_SETUP_DEST="$dest"
 export CASCADE_SETUP_HOME="$home"
+export CASCADE_SETUP_DESKTOP="$desk"
 "$dest/venv/bin/python" - <<'PY'
 from __future__ import annotations
 
@@ -206,24 +218,29 @@ def main() -> int:
     system_launcher = share / "cascade-linux"
     system_launcher.write_text(launcher.read_text(encoding="utf-8"), encoding="utf-8")
     system_launcher.chmod(0o755)
-    apps = home / ".local" / "share" / "applications"
-    apps.mkdir(parents=True, exist_ok=True)
-    desktop = apps / "cascade-linux.desktop"
-    desktop.write_text(
-        "\n".join(
-            [
-                "[Desktop Entry]",
-                "Type=Application",
-                "Name=Каскад",
-                "Comment=Клиент каскада",
-                f"Exec={launcher}",
-                "Terminal=false",
-                "Categories=Utility;",
-                "",
-            ]
-        ),
-        encoding="utf-8",
+    desktop_text = "\n".join(
+        [
+            "[Desktop Entry]",
+            "Type=Application",
+            "Name=Каскад",
+            "Comment=Клиент каскада",
+            f"Exec={launcher}",
+            "Terminal=false",
+            "Categories=Utility;",
+            "",
+        ]
     )
+
+    def write_desktop(path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(desktop_text, encoding="utf-8")
+        path.chmod(0o755)
+
+    apps = home / ".local" / "share" / "applications"
+    write_desktop(apps / "cascade-linux.desktop")
+    desk_raw = os.environ.get("CASCADE_SETUP_DESKTOP", "").strip()
+    if desk_raw:
+        write_desktop(Path(desk_raw) / "cascade-linux.desktop")
     shutil.rmtree(work, ignore_errors=True)
     print("Готово.")
     return 0
@@ -243,3 +260,34 @@ PY
 group="$(id -gn "$user")"
 chown -R "$user:$group" "$dest"
 chown -R "$user:$group" "$home/.local/bin/cascade-linux" "$home/.local/share/applications/cascade-linux.desktop"
+if [[ -n "${desk:-}" && -f "$desk/cascade-linux.desktop" ]]; then
+  chown "$user:$group" "$desk/cascade-linux.desktop"
+  chmod 0755 "$desk/cascade-linux.desktop"
+  uid="$(id -u "$user")"
+  if [[ -S "/run/user/$uid/bus" ]]; then
+    sudo -u "$user" env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+      gio set "$desk/cascade-linux.desktop" "metadata::trusted" true >/dev/null 2>&1 || true
+  fi
+fi
+
+if ! command -v setcap >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y libcap2-bin
+  fi
+fi
+engine_src="$(find "$dest/app/bin" -maxdepth 1 -type f ! -name '*.so' -print -quit)"
+if [[ -z "$engine_src" || ! -f "$engine_src" ]]; then
+  echo "Не найден компонент запуска."
+  exit 1
+fi
+install -d -m 0755 /usr/lib/cascade-linux
+install -m 0755 "$engine_src" "/usr/lib/cascade-linux/$(basename "$engine_src")"
+if ! command -v setcap >/dev/null 2>&1; then
+  echo "Не удалось выдать права движку."
+  exit 1
+fi
+if ! setcap cap_net_admin,cap_net_raw+ep "/usr/lib/cascade-linux/$(basename "$engine_src")"; then
+  echo "Не удалось выдать права движку."
+  exit 1
+fi
