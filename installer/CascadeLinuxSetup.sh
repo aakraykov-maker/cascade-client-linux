@@ -139,7 +139,7 @@ def download(url: str, dest: Path) -> None:
     assert_https_url(url, require_pinned_repo=host in REPO_PATH_HOSTS)
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "DarkM-cascade-linux/0.1.2", "Accept": "application/octet-stream"},
+        headers={"User-Agent": "DarkM-cascade-linux/0.1.3", "Accept": "application/octet-stream"},
     )
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX), _Guard)
     partial = dest.with_name(dest.name + ".partial")
