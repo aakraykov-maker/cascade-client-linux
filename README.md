@@ -1,6 +1,6 @@
-# Каскад для Linux
+# Cascade for Linux
 
-Клиент каскада для Linux.
+Linux client for Cascade.
 
 ```
 curl -fsSL https://github.com/aakraykov-maker/cascade-client-linux/releases/latest/download/CascadeLinuxSetup.sh | sudo bash
