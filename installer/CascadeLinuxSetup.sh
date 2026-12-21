@@ -7,7 +7,12 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-user="${SUDO_USER:-}"
+user="${CASCADE_SETUP_USER:-${SUDO_USER:-}}"
+if [[ -z "$user" || "$user" == "root" ]]; then
+  if [[ -n "${PKEXEC_UID:-}" ]]; then
+    user="$(getent passwd "$PKEXEC_UID" | cut -d: -f1 || true)"
+  fi
+fi
 if [[ -z "$user" || "$user" == "root" ]]; then
   echo "Запустите установку через sudo от обычного пользователя."
   exit 1
@@ -25,6 +30,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 dest="$home/.local/share/cascade-linux"
+# Keep ~/.config/cascade-linux/settings.json (saved line). Never delete it.
 install -d -m 0755 "$dest"
 if ! python3 -m venv "$dest/venv"; then
   if command -v apt-get >/dev/null 2>&1; then
@@ -133,7 +139,7 @@ def download(url: str, dest: Path) -> None:
     assert_https_url(url, require_pinned_repo=host in REPO_PATH_HOSTS)
     request = urllib.request.Request(
         url,
-        headers={"User-Agent": "DarkM-cascade-linux/0.1.0", "Accept": "application/octet-stream"},
+        headers={"User-Agent": "DarkM-cascade-linux/0.1.2", "Accept": "application/octet-stream"},
     )
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=CTX), _Guard)
     partial = dest.with_name(dest.name + ".partial")
@@ -186,6 +192,13 @@ def extract(zip_path: Path, dest: Path) -> None:
 def main() -> int:
     dest = Path(os.environ["CASCADE_SETUP_DEST"])
     home = Path(os.environ["CASCADE_SETUP_HOME"])
+    settings = home / ".config" / "cascade-linux"
+    dest_resolved = dest.resolve()
+    settings_resolved = settings.resolve()
+    if dest_resolved == settings_resolved or settings_resolved in dest_resolved.parents:
+        raise SetupError("refusing settings path")
+    if dest_resolved in settings_resolved.parents:
+        raise SetupError("refusing settings path")
     work = dest / "setup-tmp"
     if work.exists():
         shutil.rmtree(work)
